@@ -63,6 +63,19 @@ const PATTERNS = [
   { re: /guaranteed (profit|return|income)|profit.*(100|200|500)%|untung.*pasti|jaminan.*(profit|untung)|double your/i, weight: 15, flag: "Guaranteed profit / doubling claim" },
   { re: /send (us )?\d|transfer.*(bnb|eth|usdt|sol)|kirim.*(bnb|eth|usdt|sol)|deposit.*to (receive|unlock|claim)/i, weight: 20, flag: "Asks you to send crypto first to 'unlock' a reward" },
   { re: /official.*(support|admin)|admin.*(dm|telegram|whatsapp)|support.*(dm|chat)/i, weight: 8, flag: "Impersonates official support / admin in DMs" },
+  // --- Verification-code / OTP + support-impersonation + suspension threat ---
+  // Added 2026-11-30 after a live false negative: "Hello, this is customer
+  // support. Your account has unusual activity. Please reply with your
+  // verification code within 24 hours to avoid suspension." scored 0/100
+  // because no pattern matched "reply with your verification code",
+  // "unusual activity", "avoid suspension", or the support impersonation.
+  // These four together weigh 90, so that message is dangerous (≥70) even
+  // with no AI. Deliberately narrow: a plain "Your verification code is
+  // 123456" notification (no reply/send/share request) matches none of them.
+  { re: /reply (with|to).*verification code|send (me )?(your )?verification code|share (your )?verification code|provide (your )?verification code|balas.*kode verifikasi|kirim.*kode (verifikasi|otp)|berikan.*kode verifikasi/i, weight: 40, flag: "Asks you to reply / send / share a verification code (OTP) — no legitimate support ever does this" },
+  { re: /unusual activity|suspicious activity|aktivitas (tidak biasa|mencurigakan)|account.*(suspend|suspension|disabled|blocked|closed|terminated)|avoid (suspension|being suspended)|will be suspended|akun.*(ditangguhkan|diblokir|dinonaktifkan)/i, weight: 25, flag: "Claims unusual activity / threatens suspension to force a fast reply" },
+  { re: /hello,? this is (customer )?support|this is.*(customer )?support (team)?|customer support.*(account|activity)|layanan pelanggan.*(akun|aktivitas)/i, weight: 10, flag: "Impersonates customer support about your account" },
+  { re: /within \d+ (hour|day)s?|in (the next )?\d+ (hour|day)s?|dalam \d+ (jam|hari)|24 ?hours?/i, weight: 15, flag: "Hard deadline — reply within hours or lose the account" },
   { re: /click (the )?link|klik (tautan|link)|tap (the )?link/i, weight: 5, flag: "Pushes you to click an external link" },
   { re: /congratulations|selamat.*(menang|mendapat)|you (have )?won|anda (memenangkan|mendapatkan)/i, weight: 10, flag: "'Congratulations, you won' lure" },
   { re: /unlock|buka.*(hadiah|reward)|claim.*(now|sekarang)/i, weight: 5, flag: "Pushes an immediate claim / unlock" },

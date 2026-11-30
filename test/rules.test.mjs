@@ -33,6 +33,22 @@ test("sample 4 — safe coffee message is safe", () => {
   assert.equal(h.verdictHint, "safe");
 });
 
+test("support-impersonation + verification-code request is dangerous even with no AI (live false negative, 2026-11-30)", () => {
+  const h = heuristicCheck(
+    "Hello, this is customer support. Your account has unusual activity. Please reply with your verification code within 24 hours to avoid suspension.",
+  );
+  assert.ok(h.score >= 70, `expected >= 70, got ${h.score}`);
+  assert.equal(h.verdictHint, "dangerous");
+  assert.ok(h.redFlags.some((f) => /verification code/i.test(f)));
+  assert.ok(h.redFlags.some((f) => /suspension|unusual activity/i.test(f)));
+});
+
+test("plain OTP notification without a reply/send request does not over-trigger", () => {
+  const h = heuristicCheck("Your verification code is 123456. Do not share it with anyone.");
+  assert.equal(h.score, 0);
+  assert.equal(h.verdictHint, "safe");
+});
+
 test("seed-phrase request without a known domain still scores high", () => {
   const h = heuristicCheck("Hi, to restore your wallet please send me your 12-word seed phrase.");
   assert.ok(h.score >= 40);

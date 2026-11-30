@@ -8,7 +8,7 @@
 //   4. History stays in localStorage unless Firestore opt-in is on.
 import "./styles.css";
 import { heuristicCheck, combineResults, SAMPLES, defaultWhatToDo } from "./rules.js";
-import { analyseMessage, checkDeviceAvailability, ON_DEVICE_MAX_CHARS, CLOUD_MAX_CHARS } from "./ai.js";
+import { analyseMessage, checkDeviceAvailability, describeAiError, ON_DEVICE_MAX_CHARS, CLOUD_MAX_CHARS } from "./ai.js";
 import { initFirebase, isFirebaseReady, saveVerdictToFirestore, getRemoteValues } from "./firebase.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +46,7 @@ const I18N = {
     knownDrainer: "Domain penipu yang sudah dikenal terdeteksi — putusan langsung berbahaya, tanpa AI.",
     aiUnavailable: "AI on-device tidak tersedia di browser ini (butuh Chrome desktop 139+ + flag Prompt API + unduhan model). Coba pemeriksaan cloud, atau periksa lewat aturan lokal di atas.",
     aiError: "Pemeriksaan AI gagal. Hasil aturan lokal ditampilkan di bawah.",
+    aiUnavailableNote: "AI tidak tersedia — hanya aturan lokal, perlakukan dengan hati-hati. Skor rendah dari aturan lokal bukan bukti pesan ini aman.",
     noConfig: "Firebase belum dikonfigurasi — hasil aturan lokal saja.",
     savedLocal: "Disimpan lokal.",
     copied: "Hasil disalin.",
@@ -73,6 +74,7 @@ const I18N = {
     knownDrainer: "Known drainer domain detected — dangerous verdict immediately, no AI needed.",
     aiUnavailable: "On-device AI is not available in this browser (needs Chrome desktop 139+ + Prompt API flag + model download). Try the cloud check, or rely on the local rules above.",
     aiError: "AI check failed. Local-rules result shown below.",
+    aiUnavailableNote: "AI unavailable — local-rules only, treat with caution. A low local score is not proof this message is safe.",
     noConfig: "Firebase is not configured — local-rules result only.",
     savedLocal: "Saved locally.",
     copied: "Result copied.",
@@ -143,6 +145,27 @@ function renderHistory() {
   [...els.history.querySelectorAll(".history-item .muted")].forEach((el, i) => (el.textContent = items[i].preview));
 }
 
+/**
+ * Honest AI-unavailable fallback. A local-rules result with no AI behind
+ * it is "uncertain", not "safe": if the heuristic found nothing (score 0),
+ * the verdict becomes "suspicious" at a floor of 30 with an explicit
+ * warning, instead of a confident 0/100 "Aman/Safe". Scores/verdicts that
+ * already flag danger are left untouched.
+ */
+function aiUnavailableResult(heuristic, note) {
+  const base = { ...combineResults(heuristic, null), source: "heuristic" };
+  if (base.verdict === "safe") {
+    return {
+      ...base,
+      verdict: "suspicious",
+      score: Math.max(base.score, 30),
+      reasons: [note, ...base.reasons],
+      whatToDo: defaultWhatToDo("suspicious"),
+    };
+  }
+  return { ...base, reasons: [note, ...base.reasons] };
+}
+
 async function runCheck(path) {
   const text = els.input.value.trim();
   if (!text) { els.status.textContent = t("needText"); return; }
@@ -173,7 +196,7 @@ async function runCheck(path) {
 
   if (!isFirebaseReady()) {
     els.status.textContent = t("noConfig");
-    renderResult({ ...combineResults(heuristic, null), source: "heuristic" }, { sourceLabel: "🛡️ Local rules only", sourceNote: t("noConfig") });
+    renderResult(aiUnavailableResult(heuristic, t("aiUnavailableNote")), { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("noConfig")} — ${t("aiUnavailableNote")}` });
     return;
   }
 
@@ -199,9 +222,19 @@ async function runCheck(path) {
     }
     els.status.textContent = t("savedLocal");
   } catch (e) {
-    console.warn("AI check failed:", e);
-    els.status.textContent = (e?.message || "").includes("on-device") || (e?.message || "").includes("not available") ? t("aiUnavailable") : t("aiError");
-    renderResult({ ...combineResults(heuristic, null), source: "heuristic" }, { sourceLabel: "🛡️ Local rules only", sourceNote: t("aiError") });
+    // Surface the REAL Firebase error (code + message) in the console and
+    // in the UI note — never just the generic "Pemeriksaan AI gagal".
+    // Reproduced 2026-11-30: fetch-error — [401 Unauthorized] Firebase App
+    // Check token is invalid (App Check enforcement on, no valid token in
+    // production). The message below is whatever Firebase returns at
+    // runtime; it is not hardcoded.
+    const err = describeAiError(e);
+    console.error("[Saring] AI check failed:", err.code, err.message, e);
+    const detail = err.text.length > 220 ? `${err.text.slice(0, 220)}…` : err.text;
+    els.status.textContent = (e?.message || "").includes("on-device") || (e?.message || "").includes("not available")
+      ? `${t("aiUnavailable")} (${detail})`
+      : `${t("aiError")} (${detail})`;
+    renderResult(aiUnavailableResult(heuristic, t("aiUnavailableNote")), { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("aiError")} (${detail}) — ${t("aiUnavailableNote")}` });
     els.cloudBtn.classList.remove("hidden");
   } finally {
     els.checkBtn.disabled = false;

@@ -48,16 +48,33 @@ function getAiService() {
  */
 export function getModel(mode) {
   const service = getAiService();
-  const options = { mode };
-  // Only pass an explicit cloud model when the operator configured one;
-  // otherwise the SDK uses its default cloud model.
-  if (cloudModelOverride) options.model = cloudModelOverride;
-  // JSON-only output: responseMimeType is supported for on-device structured
-  // output too. No responseSchema is passed — Nano's structured-output
-  // support is narrower than the cloud's, and the prompt + parser below
-  // enforce the shape instead (see parseVerdict).
-  options.generationConfig = { responseMimeType: "application/json" };
+  // Hybrid mode: top-level generationConfig is IGNORED by the SDK (it logs
+  // a warning and drops it). Config must live in inCloudParams /
+  // onDeviceParams. On-device params have no generationConfig slot in this
+  // SDK version, so JSON shape on-device is enforced by the prompt + the
+  // parser below; in the cloud it is enforced by responseMimeType here.
+  // inCloudParams MUST include a model name — omitting it throws NO_MODEL.
+  // Default cloud model is the SDK default (gemini-3.5-flash-lite).
+  const options = {
+    mode,
+    inCloudParams: {
+      model: cloudModelOverride || "gemini-3.5-flash-lite",
+      generationConfig: { responseMimeType: "application/json" },
+    },
+  };
   return getGenerativeModel(service, options);
+}
+
+/**
+ * Describe a Firebase AI error without inventing anything: return the
+ * code and message exactly as the SDK threw them, so the UI can show the
+ * real failure (e.g. "fetch-error: …[401 Unauthorized] Firebase App Check
+ * token is invalid") instead of a generic "AI check failed".
+ */
+export function describeAiError(e) {
+  const code = e?.code || e?.name || "unknown-error";
+  const message = e?.message || String(e ?? "unknown error");
+  return { code, message, text: `${code}: ${message}` };
 }
 
 /** Check whether Chrome's on-device model is available (best-effort, no throw). */
