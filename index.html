@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saring — Penyaring Pesan Penipuan (Hybrid AI)</title>
+  <title>Saring — Scam Message Screener (Hybrid AI)</title>
   <meta name="description" content="Saring checks a WhatsApp / Telegram / DM message for scam signs. On-device Gemini Nano first — your text never leaves the device unless you ask the cloud." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 </head>
@@ -33,7 +33,7 @@
         </div>
 
         <label class="muted" for="input" data-i18n="pasteLabel">Tempel pesan di sini</label>
-        <textarea id="input" placeholder="Contoh: Selamat! Anda memenangkan airdrop… hubungkan dompet Anda di…" maxlength="120000"></textarea>
+        <textarea id="input" data-i18n-placeholder="inputPlaceholder" placeholder="Example: Congratulations! You won an airdrop… connect your wallet at…" maxlength="120000"></textarea>
         <div class="row">
           <span class="muted" id="charCount">0 karakter</span>
           <span class="muted" id="limitNote" data-i18n="limitNote">On-device: maks ~12.000 karakter. Lebih panjang → cloud.</span>
@@ -76,9 +76,9 @@
       <section class="card">
         <h2 data-i18n="howTitle">Cara kerja hybrid</h2>
         <div class="howto">
-          <div><b>🔒 On-device — Gemini Nano</b><span class="muted" data-i18n="howDevice">Pesan pendek diperiksa langsung di Chrome (desktop, v139+). Privat, cepat, gratis, dan tetap jalan offline. Teks tidak pernah keluar dari perangkat.</span></div>
-          <div><b>☁️ Cloud — Gemini</b><span class="muted" data-i18n="howCloud">Pesan panjang, rumit, atau saat kamu menekan “Minta pemeriksaan cloud”. Analisis lebih dalam, tapi teks dikirim ke cloud — hanya atas izinmu.</span></div>
-          <div><b>🛡️ Aturan lokal dulu</b><span class="muted" data-i18n="howRules">Sebelum AI, Saring mencocokkan domain penipu yang sudah terverifikasi (mis. situs airdrop / AML palsu). Domain yang dikenal = langsung berbahaya, tanpa perlu AI.</span></div>
+          <div><b data-i18n="howDeviceTitle">🔒 On-device — Gemini Nano</b><span class="muted" data-i18n="howDevice">Pesan pendek diperiksa langsung di Chrome (desktop, v139+). Privat, cepat, gratis, dan tetap jalan offline. Teks tidak pernah keluar dari perangkat.</span></div>
+          <div><b data-i18n="howCloudTitle">☁️ Cloud — Gemini</b><span class="muted" data-i18n="howCloud">Pesan panjang, rumit, atau saat kamu menekan “Minta pemeriksaan cloud”. Analisis lebih dalam, tapi teks dikirim ke cloud — hanya atas izinmu.</span></div>
+          <div><b data-i18n="howRulesTitle">🛡️ Aturan lokal dulu</b><span class="muted" data-i18n="howRules">Sebelum AI, Saring mencocokkan domain penipu yang sudah terverifikasi (mis. situs airdrop / AML palsu). Domain yang dikenal = langsung berbahaya, tanpa perlu AI.</span></div>
         </div>
         <p class="muted" style="margin-top:12px" data-i18n="howNote">Semua inferensi AI lewat Firebase AI Logic (mode <code>prefer_on_device</code> / <code>only_on_device</code> / <code>only_in_cloud</code>). Tidak ada panggilan ke API AI lain. Chrome butuh flag <code>chrome://flags/#prompt-api-for-gemini-nano-multimodal-input</code> dan unduhan model sekali.</p>
       </section>

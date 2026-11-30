@@ -34,6 +34,8 @@ const I18N = {
     historyTitle: "Riwayat (di perangkat ini saja)", firestoreOptIn: "Simpan juga ke Firestore (hanya hash teks, bukan isi pesan)",
     saveRawOptIn: "Simpan isi pesan ke Firestore juga (opsional, default mati)", historyEmpty: "Belum ada pemeriksaan.",
     howTitle: "Cara kerja hybrid",
+    howDeviceTitle: "🔒 On-device — Gemini Nano", howCloudTitle: "☁️ Cloud — Gemini", howRulesTitle: "🛡️ Aturan lokal dulu",
+    inputPlaceholder: "Contoh: Selamat! Anda memenangkan airdrop… hubungkan dompet Anda di…",
     howDevice: "Pesan pendek diperiksa langsung di Chrome (desktop, v139+). Privat, cepat, gratis, dan tetap jalan offline. Teks tidak pernah keluar dari perangkat.",
     howCloud: "Pesan panjang, rumit, atau saat kamu menekan “Minta pemeriksaan cloud”. Analisis lebih dalam, tapi teks dikirim ke cloud — hanya atas izinmu.",
     howRules: "Sebelum AI, Saring mencocokkan domain penipu yang sudah terverifikasi (mis. situs airdrop / AML palsu). Domain yang dikenal = langsung berbahaya, tanpa perlu AI.",
@@ -65,6 +67,8 @@ const I18N = {
     historyTitle: "History (on this device only)", firestoreOptIn: "Also save to Firestore (text hash only, not the message)",
     saveRawOptIn: "Also save the message text to Firestore (optional, off by default)", historyEmpty: "No checks yet.",
     howTitle: "How hybrid works",
+    howDeviceTitle: "🔒 On-device — Gemini Nano", howCloudTitle: "☁️ Cloud — Gemini", howRulesTitle: "🛡️ Local rules first",
+    inputPlaceholder: "Example: Congratulations! You won an airdrop… connect your wallet at…",
     howDevice: "Short messages are checked right in Chrome (desktop, v139+). Private, fast, free, and works offline. Text never leaves the device.",
     howCloud: "Long or complex messages, or when you tap “Ask cloud”. Deeper analysis, but text goes to the cloud — only with your permission.",
     howRules: "Before AI, Saring matches verified scammer domains (e.g. fake airdrop / AML sites). A known domain = dangerous immediately, no AI needed.",
@@ -103,6 +107,10 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.dataset.i18n;
     if (typeof I18N[lang][key] === "string") el.textContent = I18N[lang][key];
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    if (typeof I18N[lang][key] === "string") el.placeholder = I18N[lang][key];
   });
   els.langToggle.textContent = lang === "id" ? "EN / ID" : "ID / EN";
   updateCharCount();
