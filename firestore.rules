@@ -1,0 +1,50 @@
+// Saring — Firestore security rules.
+//
+// MANUAL STEP: paste these rules in the Firebase console:
+//   Firestore Database > Rules > paste > Publish.
+// The database was created in production mode, which denies all reads and
+// writes until rules are published — the app's opt-in history save will
+// fail (silently, with a console warning) until then.
+//
+// What these rules allow:
+//   * Signed-in users only (Saring signs in anonymously; no email/password).
+//   * CREATE only, in the `reports` collection only — no read, update, or
+//     delete, and no access to any other collection.
+//   * Only the fields the app writes: verdict, score, textHash, source,
+//     lang, createdAt, and an optional redacted `text` (null by default —
+//     the app stores a SHA-256 hash of the message, never the raw text,
+//     unless the user separately opts in to saving raw text).
+//   * Field types and bounds are validated: verdict must be one of
+//     safe/suspicious/dangerous, score a number 0–100, text at most
+//     4,000 chars when present.
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reports/{docId} {
+      allow create: if request.auth != null
+        && request.resource.data.verdict in ['safe', 'suspicious', 'dangerous']
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 100
+        && request.resource.data.textHash is string
+        && request.resource.data.textHash.size() > 0
+        && request.resource.data.source is string
+        && request.resource.data.lang is string
+        && request.resource.data.createdAt == request.time
+        && (!('text' in request.resource.data)
+            || request.resource.data.text == null
+            || (request.resource.data.text is string
+                && request.resource.data.text.size() <= 4000))
+        && request.resource.data.keys().hasOnly(
+             ['textHash', 'text', 'verdict', 'score', 'source', 'lang', 'createdAt']);
+      allow read, update, delete: if false;
+    }
+
+    // Everything else: deny all.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

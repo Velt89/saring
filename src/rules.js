@@ -1,0 +1,188 @@
+// Saring — local heuristic pre-check (no AI call, no network).
+// Pure ESM: no browser or Firebase imports, so it is unit-testable in Node
+// (see test/rules.test.mjs) and runs identically in the browser.
+//
+// Purpose: catch KNOWN scams instantly, before any model is involved, and
+// give the model a head start on unknown ones. A known drainer domain in the
+// text is enough for a "dangerous" verdict on its own — no AI needed.
+//
+// Seed list: domains the user has verified live as phishing / drainer pages
+// (ScamSniffer / PhishDestroy flags, live curl checks, Nov 2026). This is a
+// seed, not a blocklist service — new scams appear daily, which is exactly
+// why the AI check exists alongside it.
+
+export const KNOWN_DRAINER_DOMAINS = [
+  // --- Required seed list (verified drainers, Nov 2026) ---
+  "airdrop.whitelist-xarnan.app", // fake Xaman $XRP airdrop, Cyrillic-A homoglyph
+  "scains.pages.dev", // fake Scorechain
+  "pancakeswap-claim.xyz", // fake PancakeSwap CAKE airdrop
+  "checkwallet.digital", // fake AML Check (score-aml family)
+  "cryptoaml-scanner.vercel.app", // fake TRON AML scanner
+  "dapp.katetedho.com", // fake SynthDeFi (drainer's synthdefi path)
+  "returnpump.fun", // fake pump.fun
+  "cash-cat.pages.dev", // fake $CASHCAT claim
+  "watch-pumpstreamx.fun", // fake pump.fun "watch livestream"
+  "asterdexnode.com", // fake Aster DEX
+  "dashboard.claimlittlepepe.live", // fake Little Pepe presale claim
+  "polymarket-pro.firebaseapp.com", // fake Polymarket, seed-phrase harvester
+  "mistrack.net", // fake SlowMist SSO login
+  "trounch.ink", // fake TronLink Wallet
+  // --- Extra verified drainers from the same family (same sources) ---
+  "bnb-verify-usdt-rho.vercel.app", // fake BSC USDT approve()
+  "30-vote-predict.pages.dev", // fake governance-vote drainer
+  "1-governance-injective.pages.dev", // fake governance-vote drainer
+  "voting-mancer.xyz", // fake Mancer vote page (drainer kit)
+  "governance-nockchain.icu", // fake Nockchain governance-vote page
+  "register-bitway.com", // fake Bitway $BTW rewards-vote page
+  "c.opentradedex.net", // fake OpenTrade DEX
+  "singularitydotcom.online", // fake "Singularity Airdrop Lounge"
+  "fasfsafsa.pages.dev", // fake Fly.io $FLY airdrop
+  "g5b424vh4idbd4ugosgaaru5nojwf7i6ksgjn5n66xms6pqjnhzq.arweave.net", // fake FLR rewards-vote
+  "tronscan-live.com", // fake TRONSCAN explorer
+  "rabbyewm.at", // fake Rabby guide
+  "cakewalletapp.at", // fake Cake Wallet guide
+  "proposal-octra.info", // flagged drainer
+  "techaway.it", // flagged drainer
+  "j.rangeshortsyncprotocol.org", // fake $VOLT airdrop
+];
+
+// TLDs / hosts that are cheap, disposable, and over-represented in claim pages.
+// A link on one of these is suspicious on its own, dangerous with other flags.
+export const SUSPICIOUS_TLDS = [".pages.dev", ".vercel.app", ".netlify.app", ".xyz", ".fun", ".live", ".icu", ".ink", ".top", ".click"];
+
+// Bilingual (EN + Bahasa Indonesia) scam patterns. Each entry: regex, weight,
+// and a human-readable flag (shown to the user, never sent anywhere).
+const PATTERNS = [
+  { re: /seed phrase|seedphrase|frasa pemulihan|frase pemulihan|12 kata|24 kata|recovery phrase|private key|kunci privat/i, weight: 40, flag: "Asks for a seed phrase / private key — no legitimate service ever does this" },
+  { re: /connect (your )?wallet|hubungkan (dompet|wallet)|connect wallet to (claim|verify|receive)/i, weight: 25, flag: "Asks you to connect your wallet to claim / verify something" },
+  { re: /airdrop|klaim.*(gratis|free)|free.*(claim|tokens?|coins?)|claim.*(reward|bonus|prize)/i, weight: 15, flag: "Promises a free airdrop / reward for claiming" },
+  { re: /aml|anti-?money laundering|check (your )?score|verify (your )?score|skor (dompet|wallet)|cek skor/i, weight: 20, flag: "Fake 'AML / wallet score check' — a known drainer lure" },
+  { re: /governance vote|vote (to|and) (claim|receive|earn)|voting.*reward|pemungutan suara.*hadiah/i, weight: 20, flag: "Fake governance-vote page promising rewards" },
+  { re: /verify (your )?(wallet|account)|verifikasi (dompet|akun)|confirm (your )?wallet/i, weight: 15, flag: "Urges wallet / account 'verification' via a link" },
+  { re: /limited time|hurry|act now|expires? (in|within)|segera|terbatas|sebelum.*(berakhir|habis)|only .* (left|remaining)/i, weight: 10, flag: "False urgency — 'limited time / act now'" },
+  { re: /guaranteed (profit|return|income)|profit.*(100|200|500)%|untung.*pasti|jaminan.*(profit|untung)|double your/i, weight: 15, flag: "Guaranteed profit / doubling claim" },
+  { re: /send (us )?\d|transfer.*(bnb|eth|usdt|sol)|kirim.*(bnb|eth|usdt|sol)|deposit.*to (receive|unlock|claim)/i, weight: 20, flag: "Asks you to send crypto first to 'unlock' a reward" },
+  { re: /official.*(support|admin)|admin.*(dm|telegram|whatsapp)|support.*(dm|chat)/i, weight: 8, flag: "Impersonates official support / admin in DMs" },
+  { re: /click (the )?link|klik (tautan|link)|tap (the )?link/i, weight: 5, flag: "Pushes you to click an external link" },
+  { re: /congratulations|selamat.*(menang|mendapat)|you (have )?won|anda (memenangkan|mendapatkan)/i, weight: 10, flag: "'Congratulations, you won' lure" },
+  { re: /unlock|buka.*(hadiah|reward)|claim.*(now|sekarang)/i, weight: 5, flag: "Pushes an immediate claim / unlock" },
+];
+
+const DOMAIN_RE = /([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}/gi;
+
+/** Extract lower-cased host-like tokens from text. */
+export function extractDomains(text) {
+  return Array.from(new Set((text.match(DOMAIN_RE) || []).map((d) => d.toLowerCase())));
+}
+
+/** True if the text contains a non-ASCII character inside a domain-like token (homoglyph trick). */
+export function hasHomoglyphDomain(text) {
+  return /[a-z0-9-]*[^\x00-\x7F][a-z0-9.-]*/.test(text) && /[a-z]+\.[a-z]{2,}/i.test(text.replace(/[^\x00-\x7F]/g, "x"));
+}
+
+/**
+ * Run the local heuristic on `text`.
+ * Returns { score 0-100, matched: string[], redFlags: string[], knownDomain: string|null,
+ *   verdictHint: "safe"|"suspicious"|"dangerous"|null }.
+ * verdictHint is set only when the evidence is decisive on its own
+ * (known domain, or a very high score); otherwise the AI decides.
+ */
+export function heuristicCheck(text) {
+  const input = String(text || "");
+  const matched = [];
+  const redFlags = [];
+  let score = 0;
+  let knownDomain = null;
+
+  const domains = extractDomains(input);
+  for (const d of domains) {
+    if (KNOWN_DRAINER_DOMAINS.some((k) => d === k || d.endsWith(`.${k}`))) {
+      knownDomain = d;
+      score = Math.max(score, 95);
+      redFlags.push(`Known drainer domain: ${d}`);
+      matched.push("known-drainer-domain");
+      break;
+    }
+  }
+  for (const d of domains) {
+    if (SUSPICIOUS_TLDS.some((t) => d.endsWith(t))) {
+      score += 10;
+      redFlags.push(`Link uses a disposable-looking host: ${d}`);
+      matched.push("suspicious-tld");
+      break;
+    }
+  }
+  if (hasHomoglyphDomain(input)) {
+    score += 25;
+    redFlags.push("Link contains non-Latin characters (possible homoglyph / look-alike domain)");
+    matched.push("homoglyph");
+  }
+  for (const p of PATTERNS) {
+    if (p.re.test(input)) {
+      score += p.weight;
+      redFlags.push(p.flag);
+      matched.push(p.re.source.slice(0, 40));
+    }
+  }
+
+  score = Math.min(100, Math.max(0, score));
+  let verdictHint = null;
+  if (knownDomain) verdictHint = "dangerous";
+  else if (score >= 70) verdictHint = "dangerous";
+  else if (score >= 30) verdictHint = "suspicious";
+  else if (score === 0) verdictHint = "safe";
+  return { score, matched, redFlags: [...new Set(redFlags)], knownDomain, verdictHint };
+}
+
+/**
+ * Combine a heuristic result with an AI result. The heuristic can only
+ * *raise* danger, never lower it: a known drainer domain stays dangerous
+ * even if the model is unsure. Scores take the max of the two.
+ */
+export function combineResults(heuristic, ai) {
+  if (!ai) return { ...heuristic, verdict: heuristic.verdictHint || "suspicious", source: "heuristic" };
+  const verdictRank = { safe: 0, suspicious: 1, dangerous: 2 };
+  const hVerdict = heuristic.verdictHint || "safe";
+  const verdict = verdictRank[hVerdict] > verdictRank[ai.verdict] ? hVerdict : ai.verdict;
+  const reasons = [...new Set([...(heuristic.redFlags || []), ...(ai.reasons || [])])];
+  const redFlags = [...new Set([...(heuristic.redFlags || []), ...(ai.redFlags || [])])];
+  return {
+    verdict,
+    score: Math.max(heuristic.score, ai.score ?? 0),
+    reasons,
+    redFlags,
+    whatToDo: ai.whatToDo || defaultWhatToDo(verdict),
+  };
+}
+
+export function defaultWhatToDo(verdict) {
+  if (verdict === "dangerous")
+    return "Do NOT click any link and do NOT connect your wallet. Delete / block the sender and report the message. If you already connected, revoke approvals and move funds to a fresh wallet.";
+  if (verdict === "suspicious")
+    return "Do not click or connect yet. Verify through the project's official site or official social account (type the address yourself). Ask the sender for proof via an official channel.";
+  return "No scam signs found in this text — but stay alert: never share a seed phrase, and double-check any link before connecting a wallet.";
+}
+
+// --- One-click samples. Each must point the right way by heuristic alone. ---
+export const SAMPLES = [
+  {
+    id: "xrp-airdrop",
+    label: "Fake XRP airdrop",
+    text: "Congratulations! You are eligible for the Xaman $XRP airdrop. Connect your wallet now at airdrop.whitelist-xarnan.app to claim your free XRP before the distribution ends. Limited time only!",
+  },
+  {
+    id: "aml-check",
+    label: "Fake AML score check",
+    text: "Your wallet score is LOW. Verify your wallet now at checkwallet.digital to avoid your funds being frozen. Connect your wallet to check your AML score — it only takes 1 minute.",
+  },
+  {
+    id: "gov-vote",
+    label: "Fake governance vote",
+    text: "Nockchain governance vote is live! Vote and claim your rewards at governance-nockchain.icu — connect your wallet to receive your voting rewards. Hurry, voting closes soon!",
+  },
+  {
+    id: "safe-coffee",
+    label: "Safe: coffee with a friend",
+    text: "Hi! Are we still meeting for coffee tomorrow at 10am near the office? I will bring the book I promised. Let me know if the time still works for you. — Rina",
+  },
+];

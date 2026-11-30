@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saring — Penyaring Pesan Penipuan (Hybrid AI)</title>
+  <meta name="description" content="Saring checks a WhatsApp / Telegram / DM message for scam signs. On-device Gemini Nano first — your text never leaves the device unless you ask the cloud." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="logo">Saring<span>.</span></div>
+        <p class="tag" data-i18n="tagline">Tempel pesan mencurigakan — dapatkan putusan dalam hitungan detik. Pesanmu tidak keluar dari perangkat, kecuali kamu yang meminta pemeriksaan cloud.</p>
+      </div>
+      <button class="lang-toggle" id="langToggle" type="button">EN / ID</button>
+    </header>
+
+    <div class="banner hidden" id="configBanner">
+      ⚠️ <strong>Firebase config not set</strong> — add it in <code>src/config.js</code> or a local <code>.env</code> (see <code>FIREBASE_SETUP.md</code>). The local scam-pattern check below still works; AI needs a Firebase project.
+    </div>
+
+    <main>
+      <section class="card">
+        <h2 data-i18n="checkTitle">Periksa pesan</h2>
+        <p class="muted" data-i18n="checkSub">WhatsApp, Telegram, DM, atau pengumuman airdrop — Bahasa Indonesia atau English.</p>
+
+        <div class="privacy" role="group" aria-label="Privacy mode">
+          <button class="pill active" data-privacy="private" type="button">🔒 <span data-i18n="pPrivate">Private — on-device only</span></button>
+          <button class="pill" data-privacy="balanced" type="button">⚖️ <span data-i18n="pBalanced">Balanced — on-device, cloud if unsure</span></button>
+          <button class="pill" data-privacy="cloud" type="button">☁️ <span data-i18n="pCloud">Cloud — deep check</span></button>
+        </div>
+
+        <label class="muted" for="input" data-i18n="pasteLabel">Tempel pesan di sini</label>
+        <textarea id="input" placeholder="Contoh: Selamat! Anda memenangkan airdrop… hubungkan dompet Anda di…" maxlength="120000"></textarea>
+        <div class="row">
+          <span class="muted" id="charCount">0 karakter</span>
+          <span class="muted" id="limitNote">On-device: maks ~12.000 karakter. Lebih panjang → cloud.</span>
+        </div>
+
+        <div class="samples" id="samples"></div>
+
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="checkBtn" type="button" data-i18n="checkBtn">Periksa di perangkat →</button>
+          <button class="btn ghost hidden" id="cloudBtn" type="button" data-i18n="cloudBtn">☁️ Minta pemeriksaan cloud</button>
+        </div>
+        <p class="status" id="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card verdict hidden" id="resultCard">
+        <span class="badge on-device" id="sourceBadge">On-device • Gemini Nano</span>
+        <div class="score"><span id="scoreNum">–</span><span style="font-size:20px;color:var(--muted)"> / 100</span></div>
+        <h2 id="verdictTitle">—</h2>
+        <div class="scorebar"><i id="scoreFill" style="width:0%"></i></div>
+        <p class="muted" id="sourceNote"></p>
+        <h3 data-i18n="why">Kenapa?</h3>
+        <ul id="reasons"></ul>
+        <h3 data-i18n="flags">Tanda bahaya</h3>
+        <ul id="flags"></ul>
+        <h3 data-i18n="todo">Yang harus dilakukan</h3>
+        <p id="todo"></p>
+        <div class="row">
+          <button class="btn ghost" id="copyBtn" type="button" data-i18n="copy">Salin hasil</button>
+          <button class="btn ghost" id="clearBtn" type="button" data-i18n="clear">Bersihkan</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="historyTitle">Riwayat (di perangkat ini saja)</h2>
+        <label class="toggle"><input type="checkbox" id="firestoreOptIn" /> <span data-i18n="firestoreOptIn">Simpan juga ke Firestore (hanya hash teks, bukan isi pesan)</span></label>
+        <label class="toggle"><input type="checkbox" id="saveRawOptIn" /> <span data-i18n="saveRawOptIn">Simpan isi pesan ke Firestore juga (opsional, default mati)</span></label>
+        <div id="history"><p class="muted" data-i18n="historyEmpty">Belum ada pemeriksaan.</p></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="howTitle">Cara kerja hybrid</h2>
+        <div class="howto">
+          <div><b>🔒 On-device — Gemini Nano</b><span class="muted" data-i18n="howDevice">Pesan pendek diperiksa langsung di Chrome (desktop, v139+). Privat, cepat, gratis, dan tetap jalan offline. Teks tidak pernah keluar dari perangkat.</span></div>
+          <div><b>☁️ Cloud — Gemini</b><span class="muted" data-i18n="howCloud">Pesan panjang, rumit, atau saat kamu menekan “Minta pemeriksaan cloud”. Analisis lebih dalam, tapi teks dikirim ke cloud — hanya atas izinmu.</span></div>
+          <div><b>🛡️ Aturan lokal dulu</b><span class="muted" data-i18n="howRules">Sebelum AI, Saring mencocokkan domain penipu yang sudah terverifikasi (mis. situs airdrop / AML palsu). Domain yang dikenal = langsung berbahaya, tanpa perlu AI.</span></div>
+        </div>
+        <p class="muted" style="margin-top:12px" data-i18n="howNote">Semua inferensi AI lewat Firebase AI Logic (mode <code>prefer_on_device</code> / <code>only_on_device</code> / <code>only_in_cloud</code>). Tidak ada panggilan ke API AI lain. Chrome butuh flag <code>chrome://flags/#prompt-api-for-gemini-nano-multimodal-input</code> dan unduhan model sekali.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span data-i18n="footer">Saring tidak pernah meminta dompet, seed phrase, atau tanda tangan. Kalau ada pesan yang memintanya — itu penipuan. Dibangun untuk #BuildHybridAI 2026.</span>
+    </footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

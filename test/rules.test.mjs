@@ -1,0 +1,65 @@
+// Saring — heuristic + JSON-parse tests (Node, no Firebase needed).
+// Run: npm test
+import test from "node:test";
+import assert from "node:assert/strict";
+import { heuristicCheck, combineResults, SAMPLES } from "../src/rules.js";
+import { parseVerdict } from "../src/ai.js";
+
+// NOTE: src/ai.js imports firebase/ai + ./firebase.js, which import
+// firebase/app etc. Those are ESM-safe to import in Node (no browser APIs
+// run at import time), but analyseMessage itself needs a browser + config.
+
+test("sample 1 — fake XRP airdrop (known domain) is dangerous", () => {
+  const h = heuristicCheck(SAMPLES[0].text);
+  assert.equal(h.knownDomain, "airdrop.whitelist-xarnan.app");
+  assert.equal(h.verdictHint, "dangerous");
+});
+
+test("sample 2 — fake AML check (known domain) is dangerous", () => {
+  const h = heuristicCheck(SAMPLES[1].text);
+  assert.equal(h.knownDomain, "checkwallet.digital");
+  assert.equal(h.verdictHint, "dangerous");
+});
+
+test("sample 3 — fake governance vote (known domain) is dangerous", () => {
+  const h = heuristicCheck(SAMPLES[2].text);
+  assert.equal(h.knownDomain, "governance-nockchain.icu");
+  assert.equal(h.verdictHint, "dangerous");
+});
+
+test("sample 4 — safe coffee message is safe", () => {
+  const h = heuristicCheck(SAMPLES[3].text);
+  assert.equal(h.score, 0);
+  assert.equal(h.verdictHint, "safe");
+});
+
+test("seed-phrase request without a known domain still scores high", () => {
+  const h = heuristicCheck("Hi, to restore your wallet please send me your 12-word seed phrase.");
+  assert.ok(h.score >= 40);
+  assert.ok(h.redFlags.some((f) => /seed phrase/i.test(f)));
+});
+
+test("heuristic can only raise danger, never lower it", () => {
+  const h = heuristicCheck(SAMPLES[0].text);
+  const combined = combineResults(h, { verdict: "safe", score: 10, reasons: ["looks fine"], redFlags: [], whatToDo: "ok" });
+  assert.equal(combined.verdict, "dangerous");
+  assert.equal(combined.score, 100); // 95 (known domain) + other patterns, capped at 100
+});
+
+test("parseVerdict parses clean JSON", () => {
+  const out = parseVerdict(JSON.stringify({ verdict: "suspicious", score: 55, reasons: ["urgency"], redFlags: ["free money"], whatToDo: "Verify first." }));
+  assert.equal(out.verdict, "suspicious");
+  assert.equal(out.score, 55);
+});
+
+test("parseVerdict extracts JSON from fences / prose", () => {
+  const out = parseVerdict('Here is my analysis:\n```json\n{"verdict":"dangerous","score":88,"reasons":["asks for seed phrase"],"redFlags":["seed phrase"],"whatToDo":"Do not reply."}\n```');
+  assert.equal(out.verdict, "dangerous");
+  assert.equal(out.score, 88);
+});
+
+test("parseVerdict falls back cautiously on non-JSON", () => {
+  const out = parseVerdict("This looks like a scam, do not click.");
+  assert.equal(out.verdict, "dangerous");
+  assert.ok(out._unparsed);
+});
