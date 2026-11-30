@@ -106,3 +106,31 @@ test("parseVerdict falls back cautiously on non-JSON", () => {
   assert.equal(out.verdict, "dangerous");
   assert.ok(out._unparsed);
 });
+
+test("heuristic reasons and redFlags are distinct lists — no duplicated bullets (2026-12-01 cosmetic fix)", () => {
+  const h = heuristicCheck(SAMPLES[1].text); // Fake AML, known drainer
+  assert.ok(h.reasons.length > 0, "reasons must not be empty");
+  assert.ok(h.redFlags.length > 0, "redFlags must not be empty");
+  assert.ok(h.redFlags.some((f) => f.includes("checkwallet.digital")));
+  const overlap = h.reasons.filter((r) => h.redFlags.includes(r));
+  assert.deepEqual(overlap, [], `reasons/redFlags overlap: ${JSON.stringify(overlap)}`);
+  // redFlags are short matched phrases/domains, reasons are explanations
+  assert.ok(h.redFlags.every((f) => f.length <= 60), "redFlags must be short labels");
+});
+
+test("combineResults keeps heuristic reasons and redFlags distinct, and no-AI result carries reasons", () => {
+  const h = heuristicCheck(SAMPLES[1].text);
+  const noAi = combineResults(h, null);
+  assert.ok(Array.isArray(noAi.reasons) && noAi.reasons.length > 0, "combineResults(h, null) must return a reasons array (fallback spread crashed before this fix)");
+  assert.ok(!noAi.reasons.some((r) => noAi.redFlags.includes(r)), "no-AI result must not duplicate reasons into redFlags");
+  const combined = combineResults(h, { verdict: "dangerous", score: 90, reasons: ["AI: asks for wallet verification"], redFlags: ["wallet verification"], whatToDo: "Do not click." });
+  assert.ok(combined.reasons.some((r) => /AML/i.test(r)), "heuristic explanation survives into combined reasons");
+  assert.ok(combined.redFlags.some((f) => f.includes("checkwallet.digital")), "heuristic domain survives into combined redFlags");
+  assert.ok(!combined.redFlags.some((f) => /Fake 'AML/i.test(f)), "heuristic explanation sentences must not appear in redFlags");
+});
+
+test("safe message has empty redFlags so the card omits the section", () => {
+  const h = heuristicCheck(SAMPLES[3].text);
+  assert.deepEqual(h.redFlags, []);
+  assert.deepEqual(h.reasons, []);
+});

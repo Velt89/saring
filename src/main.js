@@ -17,6 +17,7 @@ const els = {
   resultCard: $("resultCard"), sourceBadge: $("sourceBadge"), sourceNote: $("sourceNote"),
   scoreNum: $("scoreNum"), scoreFill: $("scoreFill"), verdictTitle: $("verdictTitle"),
   reasons: $("reasons"), flags: $("flags"), todo: $("todo"),
+  whyHeading: $("whyHeading"), flagsHeading: $("flagsHeading"),
   charCount: $("charCount"), samples: $("samples"), history: $("history"),
   configBanner: $("configBanner"), langToggle: $("langToggle"),
   firestoreOptIn: $("firestoreOptIn"), saveRawOptIn: $("saveRawOptIn"),
@@ -134,12 +135,21 @@ function renderResult(result, { sourceLabel, sourceNote }) {
   els.scoreFill.style.background =
     result.verdict === "dangerous" ? "var(--red)" : result.verdict === "suspicious" ? "var(--amber)" : "var(--green)";
   els.verdictTitle.textContent = t(result.verdict);
-  els.reasons.innerHTML = result.reasons.map((r) => `<li></li>`).join("");
-  [...els.reasons.children].forEach((li, i) => (li.textContent = result.reasons[i]));
-  els.flags.innerHTML = result.redFlags.length
-    ? result.redFlags.map(() => `<li></li>`).join("")
-    : `<li>—</li>`;
-  if (result.redFlags.length) [...els.flags.children].forEach((li, i) => (li.textContent = result.redFlags[i]));
+  // Reasons and red flags must never show the same bullet twice: drop any
+  // red flag that is word-for-word identical to a reason (the AI sometimes
+  // echoes its own reasons into redFlags, and the old heuristic returned
+  // the same list for both fields).
+  const reasons = [...new Set(result.reasons || [])];
+  const flags = [...new Set(result.redFlags || [])].filter((f) => !reasons.includes(f));
+  // Empty sections are hidden entirely — never render a lone "—" bullet.
+  els.whyHeading.classList.toggle("hidden", reasons.length === 0);
+  els.reasons.classList.toggle("hidden", reasons.length === 0);
+  els.reasons.innerHTML = reasons.map((r) => `<li></li>`).join("");
+  [...els.reasons.children].forEach((li, i) => (li.textContent = reasons[i]));
+  els.flagsHeading.classList.toggle("hidden", flags.length === 0);
+  els.flags.classList.toggle("hidden", flags.length === 0);
+  els.flags.innerHTML = flags.map(() => `<li></li>`).join("");
+  [...els.flags.children].forEach((li, i) => (li.textContent = flags[i]));
   els.todo.textContent = result.whatToDo || defaultWhatToDo(result.verdict);
   els.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -222,7 +232,7 @@ async function runCheck(path) {
 
   // Known drainer domain: decisive, no AI call needed at all.
   if (heuristic.knownDomain) {
-    const result = { verdict: "dangerous", score: heuristic.score, reasons: heuristic.redFlags, redFlags: heuristic.redFlags, whatToDo: defaultWhatToDo("dangerous"), source: "heuristic" };
+    const result = { verdict: "dangerous", score: heuristic.score, reasons: heuristic.reasons, redFlags: heuristic.redFlags, whatToDo: defaultWhatToDo("dangerous"), source: "heuristic" };
     renderResult(result, { sourceLabel: "🛡️ Local rules • known drainer", sourceNote: t("knownDrainer") });
     els.cloudBtn.classList.add("hidden");
     addToHistory(text, result);
@@ -264,9 +274,10 @@ async function runCheck(path) {
     combined.source = aiResult.source;
     renderResult(combined, {
       sourceLabel: aiResult.source === "cloud" ? "Cloud • Gemini" : "On-device • Gemini Nano",
-      sourceNote: aiResult.sourceReported
-        ? (aiResult.source === "cloud" ? "Path reported by the Firebase AI Logic SDK." : "Path reported by the Firebase AI Logic SDK — text never left this device.")
-        : (aiResult.source === "cloud" ? "Mode requested: only_in_cloud (SDK did not report a path)." : "Mode requested: only_on_device (SDK did not report a path) — text never left this device."),
+      // No debug note here: the old code wrote "Path reported by the
+      // Firebase AI Logic SDK." under the verdict on cloud cards (and its
+      // on-device variant). The badge already says where it ran.
+      sourceNote: "",
     });
     // Offer the cloud deep check after ANY suspicious on-device verdict
     // (Private or Balanced) — the old condition only offered it in Balanced

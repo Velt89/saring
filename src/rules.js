@@ -53,16 +53,16 @@ export const SUSPICIOUS_TLDS = [".pages.dev", ".vercel.app", ".netlify.app", ".x
 // Bilingual (EN + Bahasa Indonesia) scam patterns. Each entry: regex, weight,
 // and a human-readable flag (shown to the user, never sent anywhere).
 const PATTERNS = [
-  { re: /seed phrase|seedphrase|frasa pemulihan|frase pemulihan|12 kata|24 kata|recovery phrase|private key|kunci privat/i, weight: 40, flag: "Asks for a seed phrase / private key — no legitimate service ever does this" },
-  { re: /connect (your )?wallet|hubungkan (dompet|wallet)|connect wallet to (claim|verify|receive)/i, weight: 25, flag: "Asks you to connect your wallet to claim / verify something" },
-  { re: /airdrop|klaim.*(gratis|free)|free.*(claim|tokens?|coins?)|claim.*(reward|bonus|prize)/i, weight: 15, flag: "Promises a free airdrop / reward for claiming" },
-  { re: /aml|anti-?money laundering|check (your )?score|verify (your )?score|skor (dompet|wallet)|cek skor/i, weight: 20, flag: "Fake 'AML / wallet score check' — a known drainer lure" },
-  { re: /governance vote|vote (to|and) (claim|receive|earn)|voting.*reward|pemungutan suara.*hadiah/i, weight: 20, flag: "Fake governance-vote page promising rewards" },
-  { re: /verify (your )?(wallet|account)|verifikasi (dompet|akun)|confirm (your )?wallet/i, weight: 15, flag: "Urges wallet / account 'verification' via a link" },
-  { re: /limited time|hurry|act now|expires? (in|within)|segera|terbatas|sebelum.*(berakhir|habis)|only .* (left|remaining)/i, weight: 10, flag: "False urgency — 'limited time / act now'" },
-  { re: /guaranteed (profit|return|income)|profit.*(100|200|500)%|untung.*pasti|jaminan.*(profit|untung)|double your/i, weight: 15, flag: "Guaranteed profit / doubling claim" },
-  { re: /send (us )?\d|transfer.*(bnb|eth|usdt|sol)|kirim.*(bnb|eth|usdt|sol)|deposit.*to (receive|unlock|claim)/i, weight: 20, flag: "Asks you to send crypto first to 'unlock' a reward" },
-  { re: /official.*(support|admin)|admin.*(dm|telegram|whatsapp)|support.*(dm|chat)/i, weight: 8, flag: "Impersonates official support / admin in DMs" },
+  { re: /seed phrase|seedphrase|frasa pemulihan|frase pemulihan|12 kata|24 kata|recovery phrase|private key|kunci privat/i, weight: 40, flag: "Asks for a seed phrase / private key — no legitimate service ever does this", short: "seed phrase / private key request" },
+  { re: /connect (your )?wallet|hubungkan (dompet|wallet)|connect wallet to (claim|verify|receive)/i, weight: 25, flag: "Asks you to connect your wallet to claim / verify something", short: "wallet-connect request" },
+  { re: /airdrop|klaim.*(gratis|free)|free.*(claim|tokens?|coins?)|claim.*(reward|bonus|prize)/i, weight: 15, flag: "Promises a free airdrop / reward for claiming", short: "free airdrop / reward claim" },
+  { re: /aml|anti-?money laundering|check (your )?score|verify (your )?score|skor (dompet|wallet)|cek skor/i, weight: 20, flag: "Fake 'AML / wallet score check' — a known drainer lure", short: "fake AML score check" },
+  { re: /governance vote|vote (to|and) (claim|receive|earn)|voting.*reward|pemungutan suara.*hadiah/i, weight: 20, flag: "Fake governance-vote page promising rewards", short: "fake governance vote" },
+  { re: /verify (your )?(wallet|account)|verifikasi (dompet|akun)|confirm (your )?wallet/i, weight: 15, flag: "Urges wallet / account 'verification' via a link", short: "wallet / account verification request" },
+  { re: /limited time|hurry|act now|expires? (in|within)|segera|terbatas|sebelum.*(berakhir|habis)|only .* (left|remaining)/i, weight: 10, flag: "False urgency — 'limited time / act now'", short: "false urgency" },
+  { re: /guaranteed (profit|return|income)|profit.*(100|200|500)%|untung.*pasti|jaminan.*(profit|untung)|double your/i, weight: 15, flag: "Guaranteed profit / doubling claim", short: "guaranteed profit claim" },
+  { re: /send (us )?\d|transfer.*(bnb|eth|usdt|sol)|kirim.*(bnb|eth|usdt|sol)|deposit.*to (receive|unlock|claim)/i, weight: 20, flag: "Asks you to send crypto first to 'unlock' a reward", short: "send crypto to unlock reward" },
+  { re: /official.*(support|admin)|admin.*(dm|telegram|whatsapp)|support.*(dm|chat)/i, weight: 8, flag: "Impersonates official support / admin in DMs", short: "support / admin impersonation" },
   // --- Verification-code / OTP + support-impersonation + suspension threat ---
   // Added 2026-11-30 after a live false negative: "Hello, this is customer
   // support. Your account has unusual activity. Please reply with your
@@ -72,13 +72,13 @@ const PATTERNS = [
   // These four together weigh 90, so that message is dangerous (≥70) even
   // with no AI. Deliberately narrow: a plain "Your verification code is
   // 123456" notification (no reply/send/share request) matches none of them.
-  { re: /reply (with|to).*verification code|send (me )?(your )?verification code|share (your )?verification code|provide (your )?verification code|balas.*kode verifikasi|kirim.*kode (verifikasi|otp)|berikan.*kode verifikasi/i, weight: 40, flag: "Asks you to reply / send / share a verification code (OTP) — no legitimate support ever does this" },
-  { re: /unusual activity|suspicious activity|aktivitas (tidak biasa|mencurigakan)|account.*(suspend|suspension|disabled|blocked|closed|terminated)|avoid (suspension|being suspended)|will be suspended|akun.*(ditangguhkan|diblokir|dinonaktifkan)/i, weight: 25, flag: "Claims unusual activity / threatens suspension to force a fast reply" },
-  { re: /hello,? this is (customer )?support|this is.*(customer )?support (team)?|customer support.*(account|activity)|layanan pelanggan.*(akun|aktivitas)/i, weight: 10, flag: "Impersonates customer support about your account" },
-  { re: /within \d+ (hour|day)s?|in (the next )?\d+ (hour|day)s?|dalam \d+ (jam|hari)|24 ?hours?/i, weight: 15, flag: "Hard deadline — reply within hours or lose the account" },
-  { re: /click (the )?link|klik (tautan|link)|tap (the )?link/i, weight: 5, flag: "Pushes you to click an external link" },
-  { re: /congratulations|selamat.*(menang|mendapat)|you (have )?won|anda (memenangkan|mendapatkan)/i, weight: 10, flag: "'Congratulations, you won' lure" },
-  { re: /unlock|buka.*(hadiah|reward)|claim.*(now|sekarang)/i, weight: 5, flag: "Pushes an immediate claim / unlock" },
+  { re: /reply (with|to).*verification code|send (me )?(your )?verification code|share (your )?verification code|provide (your )?verification code|balas.*kode verifikasi|kirim.*kode (verifikasi|otp)|berikan.*kode verifikasi/i, weight: 40, flag: "Asks you to reply / send / share a verification code (OTP) — no legitimate support ever does this", short: "verification code request" },
+  { re: /unusual activity|suspicious activity|aktivitas (tidak biasa|mencurigakan)|account.*(suspend|suspension|disabled|blocked|closed|terminated)|avoid (suspension|being suspended)|will be suspended|akun.*(ditangguhkan|diblokir|dinonaktifkan)/i, weight: 25, flag: "Claims unusual activity / threatens suspension to force a fast reply", short: "unusual activity / suspension threat" },
+  { re: /hello,? this is (customer )?support|this is.*(customer )?support (team)?|customer support.*(account|activity)|layanan pelanggan.*(akun|aktivitas)/i, weight: 10, flag: "Impersonates customer support about your account", short: "customer support impersonation" },
+  { re: /within \d+ (hour|day)s?|in (the next )?\d+ (hour|day)s?|dalam \d+ (jam|hari)|24 ?hours?/i, weight: 15, flag: "Hard deadline — reply within hours or lose the account", short: "hard deadline (24 hours)" },
+  { re: /click (the )?link|klik (tautan|link)|tap (the )?link/i, weight: 5, flag: "Pushes you to click an external link", short: "external link" },
+  { re: /congratulations|selamat.*(menang|mendapat)|you (have )?won|anda (memenangkan|mendapatkan)/i, weight: 10, flag: "'Congratulations, you won' lure", short: "'you won' lure" },
+  { re: /unlock|buka.*(hadiah|reward)|claim.*(now|sekarang)/i, weight: 5, flag: "Pushes an immediate claim / unlock", short: "immediate claim / unlock" },
 ];
 
 const DOMAIN_RE = /([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}/gi;
@@ -104,14 +104,19 @@ export function hasHomoglyphDomain(text) {
 
 /**
  * Run the local heuristic on `text`.
- * Returns { score 0-100, matched: string[], redFlags: string[], knownDomain: string|null,
- *   verdictHint: "safe"|"suspicious"|"dangerous"|null }.
- * verdictHint is set only when the evidence is decisive on its own
- * (known domain, or a very high score); otherwise the AI decides.
+ * Returns { score 0-100, matched: string[], reasons: string[], redFlags: string[],
+ *   knownDomain: string|null, verdictHint: "safe"|"suspicious"|"dangerous"|null }.
+ * `reasons` are full explanatory sentences ("Kenapa?"); `redFlags` are short
+ * matched phrases / domains only ("Tanda bahaya"). The two lists must never
+ * contain the same string — the old code returned the flag sentences as
+ * BOTH, so the card showed 4 identical bullets twice. verdictHint is set
+ * only when the evidence is decisive on its own (known domain, or a very
+ * high score); otherwise the AI decides.
  */
 export function heuristicCheck(text) {
   const input = String(text || "");
   const matched = [];
+  const reasons = [];
   const redFlags = [];
   let score = 0;
   let knownDomain = null;
@@ -122,6 +127,7 @@ export function heuristicCheck(text) {
       knownDomain = d;
       score = Math.max(score, 95);
       redFlags.push(`Known drainer domain: ${d}`);
+      reasons.push("This message links to a verified drainer site — a known phishing page.");
       matched.push("known-drainer-domain");
       break;
     }
@@ -129,20 +135,23 @@ export function heuristicCheck(text) {
   for (const d of domains) {
     if (SUSPICIOUS_TLDS.some((t) => d.endsWith(t))) {
       score += 10;
-      redFlags.push(`Link uses a disposable-looking host: ${d}`);
+      redFlags.push(`disposable host: ${d}`);
+      reasons.push(`Link uses a disposable-looking host: ${d}`);
       matched.push("suspicious-tld");
       break;
     }
   }
   if (hasHomoglyphDomain(input)) {
     score += 25;
-    redFlags.push("Link contains non-Latin characters (possible homoglyph / look-alike domain)");
+    redFlags.push("homoglyph / look-alike domain in a link");
+    reasons.push("Link contains non-Latin characters (possible homoglyph / look-alike domain)");
     matched.push("homoglyph");
   }
   for (const p of PATTERNS) {
     if (p.re.test(input)) {
       score += p.weight;
-      redFlags.push(p.flag);
+      redFlags.push(p.short);
+      reasons.push(p.flag);
       matched.push(p.re.source.slice(0, 40));
     }
   }
@@ -153,7 +162,7 @@ export function heuristicCheck(text) {
   else if (score >= 70) verdictHint = "dangerous";
   else if (score >= 30) verdictHint = "suspicious";
   else if (score === 0) verdictHint = "safe";
-  return { score, matched, redFlags: [...new Set(redFlags)], knownDomain, verdictHint };
+  return { score, matched, reasons: [...new Set(reasons)], redFlags: [...new Set(redFlags)], knownDomain, verdictHint };
 }
 
 /**
@@ -166,7 +175,10 @@ export function combineResults(heuristic, ai) {
   const verdictRank = { safe: 0, suspicious: 1, dangerous: 2 };
   const hVerdict = heuristic.verdictHint || "safe";
   const verdict = verdictRank[hVerdict] > verdictRank[ai.verdict] ? hVerdict : ai.verdict;
-  const reasons = [...new Set([...(heuristic.redFlags || []), ...(ai.reasons || [])])];
+  // Heuristic reasons are explanations, heuristic redFlags are short
+  // matched phrases — keep them in separate lists (never the same strings
+  // in both, or the card repeats bullets under both headings).
+  const reasons = [...new Set([...(heuristic.reasons || []), ...(ai.reasons || [])])];
   const redFlags = [...new Set([...(heuristic.redFlags || []), ...(ai.redFlags || [])])];
   return {
     verdict,
