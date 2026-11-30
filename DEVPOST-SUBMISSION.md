@@ -63,10 +63,7 @@ All AI inference goes through Firebase AI Logic — no other model API is called
   commit 9f1cb77 "Fix live AI path: surface real Firebase error,
   inCloudParams generationConfig, OTP/support-impersonation rules + honest
   AI-unavailable fallback")
-- Demo video (≤3 min, YouTube, English subtitles): RECORDED — file at
-  ~/workspace/firebase-hybrid-ai/saring-demo-video.mp4, 106s, 1280x720,
-  verified frame-by-frame (title card, AML 100 Dangerous, Cloud • Gemini
-  90 Dangerous, coffee 0 Safe, code, recap). NOT yet uploaded to YouTube.
+- Demo video (≤3 min, YouTube, English subtitles): https://www.youtube.com/watch?v=WwzgB-ASljE — 106s, 1280x720, public, English captions burned in, verified frame-by-frame (title card, AML 100 Dangerous, Cloud • Gemini 90 Dangerous, coffee 0 Safe, code, recap).
 
 ## Video script (≤3 min, ~150 sec) — matches the recorded video
 0:00-0:12 — Title card: problem — scam DMs in Indonesia; private chats
@@ -105,13 +102,9 @@ https://github.com/Velt89/saring.
   a reCAPTCHA setup is needed before then for a released app).
 - [ ] On-device badge NOT verified live — cloud test browser has no Prompt
   API. Needs a real Chrome desktop 139+ with the flag + model download.
-- [ ] firestore.rules NOT yet pasted in Firebase Console → Firestore → Rules
-  → Publish (rules file is in the repo; currently deny-all in the console).
-- [ ] Demo video: recording in progress; then upload to YouTube (public),
-  paste link + repo + demo URL into Devpost, submit.
+- [x] firestore.rules published in Firebase Console → Firestore → Rules
+  (2026-11-30 21:57 WIB, verified on reload; create-only in reports, deny-all elsewhere).
+- [x] Demo video uploaded to YouTube (public): https://www.youtube.com/watch?v=WwzgB-ASljE
 
 ## Remaining manual steps (before submit)
-1. Paste firestore.rules in Firebase Console → Firestore → Rules → Publish.
-2. Upload demo video to YouTube (public, English captions/subtitles),
-   paste link into Devpost.
-3. Submit on Devpost (platform: Web/Chrome) before Dec 1, 2026 05:00 WIB.
+1. Submit on Devpost (platform: Web/Chrome) before Dec 1, 2026 05:00 WIB.
