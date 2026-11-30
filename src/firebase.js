@@ -66,14 +66,26 @@ export function initFirebase() {
   }
 
   // --- Auth: anonymous sign-in (no email / password, no user data) ---
+  // NOTE: onAuthStateChanged fires once immediately with the CURRENT user
+  // (null on a cold load) and again after sign-in completes. Resolving on
+  // the FIRST event (the old code) meant authReady could resolve null while
+  // anonymous sign-in was still in flight — a Firestore write issued in
+  // that window ran with request.auth == null and was rejected by the
+  // rules, silently. So: resolve only once a non-null user arrives; if
+  // sign-in itself fails, resolve null (saves then fail closed at the
+  // rule, and main.js reports it instead of pretending it worked).
   auth = getAuth(app);
   authReady = new Promise((resolve) => {
     const unsub = onAuthStateChanged(auth, (user) => {
-      unsub();
-      resolve(user || null);
+      if (user) {
+        unsub();
+        resolve(user);
+      }
+      // Initial null event while sign-in is in flight: keep waiting.
     });
     signInAnonymously(auth).catch((e) => {
       console.warn("[Saring] Anonymous sign-in failed:", e?.message || e);
+      unsub();
       resolve(null);
     });
   });
@@ -131,7 +143,7 @@ export async function sha256Hex(text) {
  * Stores the text HASH, never the raw message, unless `saveRawText` is
  * separately opted in. Returns the doc id or null.
  */
-export async function saveVerdictToFirestore({ text, verdict, score, source, saveRawText }) {
+export async function saveVerdictToFirestore({ text, verdict, score, source, lang, saveRawText }) {
   if (!db) return null;
   await waitForAuth();
   const doc = {
@@ -140,7 +152,7 @@ export async function saveVerdictToFirestore({ text, verdict, score, source, sav
     verdict,
     score,
     source,
-    lang: "id",
+    lang: lang || "id",
     createdAt: serverTimestamp(),
   };
   const ref = await addDoc(collection(db, "reports"), doc);

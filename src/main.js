@@ -27,7 +27,8 @@ const I18N = {
     tagline: "Tempel pesan mencurigakan — dapatkan putusan dalam hitungan detik. Pesanmu tidak keluar dari perangkat, kecuali kamu yang meminta pemeriksaan cloud.",
     checkTitle: "Periksa pesan", checkSub: "WhatsApp, Telegram, DM, atau pengumuman airdrop — Bahasa Indonesia atau English.",
     pPrivate: "Private — on-device only", pBalanced: "Balanced — on-device, cloud if unsure", pCloud: "Cloud — deep check",
-    pasteLabel: "Tempel pesan di sini", checkBtn: "Periksa di perangkat →", cloudBtn: "☁️ Minta pemeriksaan cloud",
+    pasteLabel: "Tempel pesan di sini", checkBtn: "Periksa di perangkat →", checkBtnCloud: "Periksa di cloud →", cloudBtn: "☁️ Minta pemeriksaan cloud",
+    limitNote: "On-device: maks ~12.000 karakter. Lebih panjang → cloud.",
     why: "Kenapa?", flags: "Tanda bahaya", todo: "Yang harus dilakukan", copy: "Salin hasil", clear: "Bersihkan",
     historyTitle: "Riwayat (di perangkat ini saja)", firestoreOptIn: "Simpan juga ke Firestore (hanya hash teks, bukan isi pesan)",
     saveRawOptIn: "Simpan isi pesan ke Firestore juga (opsional, default mati)", historyEmpty: "Belum ada pemeriksaan.",
@@ -42,7 +43,9 @@ const I18N = {
     checkingDevice: "Memeriksa di perangkat (Gemini Nano)… teks tidak keluar dari perangkat.",
     checkingCloud: "Memeriksa di cloud (Gemini)…",
     needText: "Tempel dulu pesan yang mau diperiksa.",
-    tooLongDevice: (n) => `Pesan ${n} karakter — terlalu panjang untuk on-device (~${ON_DEVICE_MAX_CHARS}). Gunakan pemeriksaan cloud.`,
+    tooLongDevice: (n, max) => `Pesan ${n} karakter — terlalu panjang untuk on-device (~${max}). Gunakan pemeriksaan cloud.`,
+    savedFirestore: "tersimpan di Firestore",
+    saveFirestoreFailed: "gagal menyimpan ke Firestore (lihat konsol)",
     knownDrainer: "Domain penipu yang sudah dikenal terdeteksi — putusan langsung berbahaya, tanpa AI.",
     aiUnavailable: "AI on-device tidak tersedia di browser ini (butuh Chrome desktop 139+ + flag Prompt API + unduhan model). Coba pemeriksaan cloud, atau periksa lewat aturan lokal di atas.",
     aiError: "Pemeriksaan AI gagal. Hasil aturan lokal ditampilkan di bawah.",
@@ -55,7 +58,8 @@ const I18N = {
     tagline: "Paste a suspicious message — get a verdict in seconds. Your text never leaves the device unless you ask for a cloud check.",
     checkTitle: "Check a message", checkSub: "WhatsApp, Telegram, DM, or an airdrop announcement — Bahasa Indonesia or English.",
     pPrivate: "Private — on-device only", pBalanced: "Balanced — on-device, cloud if unsure", pCloud: "Cloud — deep check",
-    pasteLabel: "Paste the message here", checkBtn: "Check on-device →", cloudBtn: "☁️ Ask cloud for a deep check",
+    pasteLabel: "Paste the message here", checkBtn: "Check on-device →", checkBtnCloud: "Check in the cloud →", cloudBtn: "☁️ Ask cloud for a deep check",
+    limitNote: "On-device: max ~12,000 characters. Longer text → cloud.",
     why: "Why?", flags: "Red flags", todo: "What to do next", copy: "Copy result", clear: "Clear",
     historyTitle: "History (on this device only)", firestoreOptIn: "Also save to Firestore (text hash only, not the message)",
     saveRawOptIn: "Also save the message text to Firestore (optional, off by default)", historyEmpty: "No checks yet.",
@@ -70,7 +74,9 @@ const I18N = {
     checkingDevice: "Checking on-device (Gemini Nano)… text stays on your device.",
     checkingCloud: "Checking in the cloud (Gemini)…",
     needText: "Paste a message to check first.",
-    tooLongDevice: (n) => `Message is ${n} characters — too long for on-device (~${ON_DEVICE_MAX_CHARS}). Use the cloud check.`,
+    tooLongDevice: (n, max) => `Message is ${n} characters — too long for on-device (~${max}). Use the cloud check.`,
+    savedFirestore: "saved to Firestore",
+    saveFirestoreFailed: "Firestore save failed (see console)",
     knownDrainer: "Known drainer domain detected — dangerous verdict immediately, no AI needed.",
     aiUnavailable: "On-device AI is not available in this browser (needs Chrome desktop 139+ + Prompt API flag + model download). Try the cloud check, or rely on the local rules above.",
     aiError: "AI check failed. Local-rules result shown below.",
@@ -99,6 +105,16 @@ function applyLang() {
   });
   els.langToggle.textContent = lang === "id" ? "EN / ID" : "ID / EN";
   updateCharCount();
+  updateCheckBtn();
+}
+
+/**
+ * The main button's label must name the path it actually runs. It used to
+ * always read "Check on-device" — including in Cloud mode, where the click
+ * sends the text to the cloud. That mislabels the core privacy promise.
+ */
+function updateCheckBtn() {
+  els.checkBtn.textContent = privacy === "cloud" ? t("checkBtnCloud") : t("checkBtn");
 }
 
 function updateCharCount() {
@@ -111,7 +127,7 @@ function renderResult(result, { sourceLabel, sourceNote }) {
   els.resultCard.classList.remove("hidden");
   els.resultCard.className = `card verdict ${result.verdict}`;
   els.sourceBadge.textContent = sourceLabel;
-  els.sourceBadge.className = `badge ${result.source === "cloud" ? "cloud" : "on-device"}`;
+  els.sourceBadge.className = `badge ${result.source === "cloud" ? "cloud" : result.source === "on-device" ? "on-device" : "local"}`;
   els.sourceNote.textContent = sourceNote;
   els.scoreNum.textContent = result.score;
   els.scoreFill.style.width = `${result.score}%`;
@@ -166,6 +182,37 @@ function aiUnavailableResult(heuristic, note) {
   return { ...base, reasons: [note, ...base.reasons] };
 }
 
+/**
+ * Opt-in Firestore save, attempted for EVERY result (not just AI successes
+ * — the old code only saved on the AI-success path, so a known-drainer or
+ * fallback verdict was never saved even with the toggle on). Returns
+ * "saved" / "failed" / null (toggle off), and reports the outcome in the
+ * status line — a failed save used to be swallowed by console.warn while
+ * the status claimed "Disimpan lokal" (saved), which hid the failure.
+ */
+async function maybeSaveToFirestore(text, result) {
+  if (!els.firestoreOptIn.checked) return null;
+  try {
+    const id = await saveVerdictToFirestore({
+      text, verdict: result.verdict, score: result.score, source: result.source,
+      lang, saveRawText: els.saveRawOptIn.checked,
+    });
+    return id ? "saved" : "failed";
+  } catch (e) {
+    console.warn("Firestore save failed:", e?.message || e);
+    return "failed";
+  }
+}
+
+async function reportSave(text, result, baseStatus) {
+  let status = baseStatus;
+  if (els.firestoreOptIn.checked) {
+    const outcome = await maybeSaveToFirestore(text, result);
+    status += outcome === "saved" ? ` — ${t("savedFirestore")}` : ` — ${t("saveFirestoreFailed")}`;
+  }
+  els.status.textContent = status;
+}
+
 async function runCheck(path) {
   const text = els.input.value.trim();
   if (!text) { els.status.textContent = t("needText"); return; }
@@ -175,11 +222,11 @@ async function runCheck(path) {
 
   // Known drainer domain: decisive, no AI call needed at all.
   if (heuristic.knownDomain) {
-    els.status.textContent = t("knownDrainer");
     const result = { verdict: "dangerous", score: heuristic.score, reasons: heuristic.redFlags, redFlags: heuristic.redFlags, whatToDo: defaultWhatToDo("dangerous"), source: "heuristic" };
     renderResult(result, { sourceLabel: "🛡️ Local rules • known drainer", sourceNote: t("knownDrainer") });
     els.cloudBtn.classList.add("hidden");
     addToHistory(text, result);
+    await reportSave(text, result, t("knownDrainer"));
     return;
   }
 
@@ -187,16 +234,24 @@ async function runCheck(path) {
   const effectivePath = path === "cloud" ? "cloud" : privacy === "cloud" ? "cloud" : "on-device";
   const maxChars = effectivePath === "cloud" ? remote.cloud_max_chars || CLOUD_MAX_CHARS : remote.on_device_max_chars || ON_DEVICE_MAX_CHARS;
   if (text.length > maxChars) {
-    els.status.textContent = t("tooLongDevice", text.length);
+    // Too long for this path: show the HONEST fallback, not a confident
+    // local-rules verdict. The old code rendered combineResults() directly
+    // here, so a long scam message with no heuristic hit showed a confident
+    // 0/100 "Safe" with no AI behind it — the exact false-negative class
+    // aiUnavailableResult exists to prevent.
+    const fallback = aiUnavailableResult(heuristic, t("aiUnavailableNote"));
+    renderResult(fallback, { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("tooLongDevice", text.length, maxChars)} — ${t("aiUnavailableNote")}` });
     if (effectivePath !== "cloud") { els.cloudBtn.classList.remove("hidden"); }
-    // Still show the heuristic result so the user is never left empty-handed.
-    renderResult({ ...combineResults(heuristic, null), source: "heuristic" }, { sourceLabel: "🛡️ Local rules only", sourceNote: t("tooLongDevice", text.length) });
+    addToHistory(text, fallback);
+    await reportSave(text, fallback, t("tooLongDevice", text.length, maxChars));
     return;
   }
 
   if (!isFirebaseReady()) {
-    els.status.textContent = t("noConfig");
-    renderResult(aiUnavailableResult(heuristic, t("aiUnavailableNote")), { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("noConfig")} — ${t("aiUnavailableNote")}` });
+    const fallback = aiUnavailableResult(heuristic, t("aiUnavailableNote"));
+    renderResult(fallback, { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("noConfig")} — ${t("aiUnavailableNote")}` });
+    addToHistory(text, fallback);
+    await reportSave(text, fallback, t("noConfig"));
     return;
   }
 
@@ -213,14 +268,13 @@ async function runCheck(path) {
         ? (aiResult.source === "cloud" ? "Path reported by the Firebase AI Logic SDK." : "Path reported by the Firebase AI Logic SDK — text never left this device.")
         : (aiResult.source === "cloud" ? "Mode requested: only_in_cloud (SDK did not report a path)." : "Mode requested: only_on_device (SDK did not report a path) — text never left this device."),
     });
-    // Balanced mode: if on-device was unsure, offer the cloud deep check.
-    els.cloudBtn.classList.toggle("hidden", !(privacy === "balanced" && effectivePath === "on-device" && combined.verdict === "suspicious"));
-    if (privacy === "cloud") els.cloudBtn.classList.add("hidden");
+    // Offer the cloud deep check after ANY suspicious on-device verdict
+    // (Private or Balanced) — the old condition only offered it in Balanced
+    // mode, so a Private-mode user had no way to escalate after an
+    // on-device verdict, despite the UI promising an "Ask cloud" tap.
+    els.cloudBtn.classList.toggle("hidden", !(effectivePath === "on-device" && combined.verdict === "suspicious"));
     addToHistory(text, combined);
-    if (els.firestoreOptIn.checked) {
-      try { await saveVerdictToFirestore({ text, verdict: combined.verdict, score: combined.score, source: combined.source, saveRawText: els.saveRawOptIn.checked }); } catch (e) { console.warn("Firestore save failed:", e?.message || e); }
-    }
-    els.status.textContent = t("savedLocal");
+    await reportSave(text, combined, t("savedLocal"));
   } catch (e) {
     // Surface the REAL Firebase error (code + message) in the console and
     // in the UI note — never just the generic "Pemeriksaan AI gagal".
@@ -231,11 +285,14 @@ async function runCheck(path) {
     const err = describeAiError(e);
     console.error("[Saring] AI check failed:", err.code, err.message, e);
     const detail = err.text.length > 220 ? `${err.text.slice(0, 220)}…` : err.text;
-    els.status.textContent = (e?.message || "").includes("on-device") || (e?.message || "").includes("not available")
+    const baseStatus = (e?.message || "").includes("on-device") || (e?.message || "").includes("not available")
       ? `${t("aiUnavailable")} (${detail})`
       : `${t("aiError")} (${detail})`;
-    renderResult(aiUnavailableResult(heuristic, t("aiUnavailableNote")), { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("aiError")} (${detail}) — ${t("aiUnavailableNote")}` });
+    const fallback = aiUnavailableResult(heuristic, t("aiUnavailableNote"));
+    renderResult(fallback, { sourceLabel: "🛡️ Local rules only", sourceNote: `${t("aiError")} (${detail}) — ${t("aiUnavailableNote")}` });
     els.cloudBtn.classList.remove("hidden");
+    addToHistory(text, fallback);
+    await reportSave(text, fallback, baseStatus);
   } finally {
     els.checkBtn.disabled = false;
     els.cloudBtn.disabled = false;
@@ -253,7 +310,9 @@ function init() {
   els.samples.innerHTML = SAMPLES.map((s) => `<button type="button" data-sample="${s.id}"></button>`).join("");
   [...els.samples.children].forEach((btn, i) => {
     btn.textContent = SAMPLES[i].label;
-    btn.addEventListener("click", () => { els.input.value = SAMPLES[i].text; updateCharCount(); runCheck("on-device"); });
+    // Respect the user's privacy mode — the old code always forced
+    // on-device, so a sample click in Cloud mode silently ignored it.
+    btn.addEventListener("click", () => { els.input.value = SAMPLES[i].text; updateCharCount(); runCheck(privacy === "cloud" ? "cloud" : "on-device"); });
   });
 
   els.input.addEventListener("input", updateCharCount);
@@ -264,6 +323,7 @@ function init() {
     btn.addEventListener("click", () => {
       privacy = btn.dataset.privacy;
       document.querySelectorAll("[data-privacy]").forEach((b) => b.classList.toggle("active", b === btn));
+      updateCheckBtn();
     });
   });
   $("copyBtn").addEventListener("click", async () => {

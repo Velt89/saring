@@ -49,6 +49,33 @@ test("plain OTP notification without a reply/send request does not over-trigger"
   assert.equal(h.verdictHint, "safe");
 });
 
+test("emoji + normal link does not trigger the homoglyph flag (2026-12-01 audit)", () => {
+  const h = heuristicCheck("Hi! See https://example.com for details 😀");
+  assert.equal(h.score, 0);
+  assert.equal(h.verdictHint, "safe");
+  assert.ok(!h.redFlags.some((f) => /homoglyph/i.test(f)));
+});
+
+test("em-dash next to a domain does not trigger the homoglyph flag", () => {
+  const h = heuristicCheck("Read the update — see example.com for details.");
+  assert.equal(h.score, 0);
+  assert.ok(!h.redFlags.some((f) => /homoglyph/i.test(f)));
+});
+
+test("built-in samples carry no spurious homoglyph flag (em-dash / ellipsis in sample text)", () => {
+  for (const s of SAMPLES) {
+    const h = heuristicCheck(s.text);
+    assert.ok(!h.redFlags.some((f) => /homoglyph/i.test(f)), `${s.id} has a spurious homoglyph flag`);
+  }
+});
+
+test("Cyrillic look-alike domain token still triggers the homoglyph flag", () => {
+  // U+0430 Cyrillic small letter a as the first letter of the domain.
+  const h = heuristicCheck("Claim now at \u0430irdrop.whitelist-xarnan.app before it ends");
+  assert.ok(h.redFlags.some((f) => /homoglyph/i.test(f)));
+  assert.ok(h.score >= 25);
+});
+
 test("seed-phrase request without a known domain still scores high", () => {
   const h = heuristicCheck("Hi, to restore your wallet please send me your 12-word seed phrase.");
   assert.ok(h.score >= 40);

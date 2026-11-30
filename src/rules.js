@@ -90,7 +90,16 @@ export function extractDomains(text) {
 
 /** True if the text contains a non-ASCII character inside a domain-like token (homoglyph trick). */
 export function hasHomoglyphDomain(text) {
-  return /[a-z0-9-]*[^\x00-\x7F][a-z0-9.-]*/.test(text) && /[a-z]+\.[a-z]{2,}/i.test(text.replace(/[^\x00-\x7F]/g, "x"));
+  // A homoglyph is a NON-ASCII character INSIDE a domain-like token, e.g.
+  // a Cyrillic look-alike domain. The old regex matched any non-ASCII
+  // character ANYWHERE in the text (an emoji, an em-dash, an ellipsis) as
+  // long as some domain appeared elsewhere — so "Hi! See example.com 😀"
+  // scored +25, and the em-dash in the built-in AML / governance samples
+  // wrongly raised the flag too. Token-based: the non-ASCII char and a dot
+  // must be in the same whitespace-delimited token.
+  return String(text || "")
+    .split(/\s+/)
+    .some((tok) => /[^\x00-\x7F]/.test(tok) && tok.includes("."));
 }
 
 /**
