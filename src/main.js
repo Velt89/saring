@@ -88,7 +88,7 @@ const I18N = {
   },
 };
 
-let lang = "id";
+let lang = "en";
 let privacy = "private";
 let lastResult = null;
 let lastText = "";

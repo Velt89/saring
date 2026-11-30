@@ -200,7 +200,7 @@ function readInferenceSource(result) {
  * @param {"id"|"en"} lang
  * @returns {{ verdict, score, reasons, redFlags, whatToDo, source: "on-device"|"cloud"|"unknown", sourceReported: boolean }}
  */
-export async function analyseMessage(text, path, lang = "id") {
+export async function analyseMessage(text, path, lang = "en") {
   const mode =
     path === "cloud" ? InferenceMode.ONLY_IN_CLOUD : InferenceMode.ONLY_ON_DEVICE;
   const model = getModel(mode);

@@ -152,7 +152,7 @@ export async function saveVerdictToFirestore({ text, verdict, score, source, lan
     verdict,
     score,
     source,
-    lang: lang || "id",
+    lang: lang || "en",
     createdAt: serverTimestamp(),
   };
   const ref = await addDoc(collection(db, "reports"), doc);
